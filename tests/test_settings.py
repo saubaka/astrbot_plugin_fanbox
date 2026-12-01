@@ -193,6 +193,9 @@ def test_page_files_exist():
     assert "@keyframes enterRvSafe" in css  # Safari 重影修复
     # 背景只用底色渐变，不放一直在动的模糊光晕，省页面资源
     assert "orbs" not in css and "orbs" not in html
+    # 推送记录的封面旧链接失效时，先换成这篇帖子现在的封面再试，占位时不能把状态条清掉
+    js = (page / "app.js").read_text("utf-8")
+    assert "function currentCover(p)" in js and 'cover.textContent = ""' not in js
     # v0.5.0：左上角分区切换、右侧章节栏、实时预览、推送记录卡片
     for tab in ("overview", "records", "subs", "style", "settings"):
         assert f'data-tab="{tab}"' in html and f'id="panel-{tab}"' in html

@@ -253,6 +253,29 @@ class Stats:
         if post_count is not None:
             c["post_count"] = post_count
 
+    def refresh_posts(
+        self, cid: str, covers: dict[str, str], icon_url: str = ""
+    ) -> bool:
+        """把推送记录里的封面、头像链接换成帖子列表里现在的。
+
+        作者在推送之后换了封面或头像，旧链接就失效了，推送记录里的卡片会画不出图。
+        covers 是「帖子 ID -> 现在的封面链接」；没有封面的帖子不传或传空，记录里原来的
+        （可能是创作者主页封面）保持不动。没有卡片信息的旧记录不处理。有改动时返回 True。
+        """
+        changed = False
+        for push in self.pushes:
+            if push.get("creator") != cid or "cover_url" not in push:
+                continue
+            cover = str(covers.get(str(push.get("post_id")), "") or "")[:400]
+            if cover and push["cover_url"] != cover:
+                push["cover_url"] = cover
+                changed = True
+            icon = str(icon_url or "")[:400]
+            if icon and push.get("icon_url") != icon:
+                push["icon_url"] = icon
+                changed = True
+        return changed
+
     def record_push(
         self,
         cid: str,

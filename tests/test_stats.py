@@ -173,3 +173,53 @@ def test_test_push_is_logged_but_not_counted():
     assert s["series"]["pushes"]["periods"]["total"] == 0
     assert "a" not in s["creators"]
     assert s["pushes"][0]["test"] is True and s["pushes"][0]["ok"] is True
+
+
+def _push_with_card(st, post_id, cover, icon="https://x/icon-old.jpeg", cid="a"):
+    st.record_push(
+        cid,
+        name="A",
+        post_id=post_id,
+        title="t",
+        post_url="u",
+        umo="p:GroupMessage:1",
+        style="card",
+        ok=True,
+        now=NOW,
+        card={"cover_url": cover, "icon_url": icon, "fee": 0},
+    )
+
+
+def test_refresh_posts_replaces_stale_cover_and_icon_links():
+    st = Stats()
+    _push_with_card(st, "1", "https://x/post/1/cover/old.jpeg")
+    _push_with_card(
+        st, "2", "https://x/creator/9/cover/page.jpeg"
+    )  # 帖子没封面，用的主页封面
+    _push_with_card(st, "1", "https://x/post/1/cover/old.jpeg", cid="b")  # 别的创作者
+    st.record_push(  # 没有卡片信息的旧记录
+        "a",
+        name="A",
+        post_id="1",
+        title="t",
+        post_url="u",
+        umo="p:GroupMessage:1",
+        style="text",
+        ok=True,
+        now=NOW,
+    )
+    covers = {"1": "https://x/post/1/cover/new.jpeg", "2": ""}
+    assert st.refresh_posts("a", covers, "https://x/icon-new.jpeg") is True
+    by = {(p["creator"], p["post_id"], "cover_url" in p): p for p in st.pushes}
+    assert by[("a", "1", True)]["cover_url"].endswith("new.jpeg")
+    assert by[("a", "1", True)]["icon_url"].endswith("icon-new.jpeg")
+    assert by[("a", "2", True)]["cover_url"].endswith("page.jpeg")  # 仍没封面：不动
+    assert by[("a", "2", True)]["icon_url"].endswith("icon-new.jpeg")
+    assert by[("b", "1", True)]["cover_url"].endswith("old.jpeg")
+    assert "icon_url" not in by[("a", "1", False)]
+    # 已经是最新的：不算改动；改动能存进 KV 再读回来
+    assert st.refresh_posts("a", covers, "https://x/icon-new.jpeg") is False
+    again = Stats(json.loads(json.dumps(st.to_dict()))).summary(NOW)["pushes"]
+    assert (
+        sum(p["cover_url"].endswith("new.jpeg") for p in again if "cover_url" in p) == 1
+    )

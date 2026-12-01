@@ -424,6 +424,12 @@ class FanboxPlugin(Star):
                     latest=_post_brief(latest) if latest else None,
                     post_count=len(posts),
                 )
+                # 作者换过封面或头像后旧链接会失效，顺带把推送记录里的换成现在的
+                self.stats.refresh_posts(
+                    cid,
+                    {p.id: p.cover_url for p in posts},
+                    latest.creator_icon_url if latest else "",
+                )
 
                 changed = False
                 for umo, per_umo in subs.items():

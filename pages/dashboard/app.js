@@ -385,11 +385,25 @@
     if (diff === 0) return "今天"; if (diff === 1) return "昨天"; if (diff === 2) return "前天";
     return (d.getFullYear() !== t.getFullYear() ? d.getFullYear() + "年" : "") + (d.getMonth() + 1) + "月" + d.getDate() + "日";
   }
+  /* 这条记录的帖子如果正好是创作者的最新一篇，返回帖子列表里现在的封面链接（和记录里的不同才返回） */
+  function currentCover(p) {
+    var c = creatorInfo(p.creator), l = c && c.stats && c.stats.latest;
+    return l && l.cover_url && String(l.id) === String(p.post_id) && l.cover_url !== p.cover_url ? l.cover_url : "";
+  }
   function fbCard(p, delay) {
     /* 和插件生成的卡片图同一套样式：封面、头像、名字、日期、档位、标题、摘要、点赞 */
     var card = later(el("article", "fbcard enter"), delay || 0);
     var cover = el("div", "fb-cover");
-    if (p.cover_url && !adultHidden(p.adult)) { var ci = img(p.cover_url); ci.addEventListener("error", function () { cover.textContent = ""; cover.classList.add("ph"); cover.appendChild(el("span", "", "封面加载失败")); }); cover.appendChild(ci); }
+    if (p.cover_url && !adultHidden(p.adult)) {
+      var ci = img(p.cover_url);
+      ci.addEventListener("error", function () {
+        /* 作者换过封面后旧链接会失效：先换成概览里这篇帖子现在的封面再试一次，还不行才显示占位，状态条保留 */
+        var alt = currentCover(p);
+        if (alt && ci._tried !== alt) { ci._tried = alt; ci.src = alt; return; }
+        ci.remove(); cover.classList.add("ph"); cover.insertBefore(el("span", "", "封面加载失败"), cover.firstChild);
+      });
+      cover.appendChild(ci);
+    }
     else { cover.classList.add("ph"); cover.appendChild(el("span", "", p.cover_url ? "R-18 · 封面已隐藏" : (p.fee === undefined ? "旧记录没有封面信息" : "FANBOX"))); }
     var status = el("span", "fb-status " + (p.ok ? "ok" : "fail")); status.appendChild(iconEl(p.ok ? "check" : "alert")); status.appendChild(el("span", "", (p.test ? (p.ok ? "测试推送到 " : "测试推送失败 · ") : (p.ok ? "已推送到 " : "推送失败 · ")) + sessionLabel(p.umo) + " · " + styleLabel(p.style)));
     cover.appendChild(status);
@@ -414,7 +428,7 @@
     var st = data.stats, box = $("records"), pushes = st.pushes || [], now = Date.now();
     var day = pushes.filter(function (p) { return now - p.at * 1000 < 86400000; }).length;
     setText($("pushHint"), pushes.length ? ("近 24 小时 " + day + " 条 · 共保留最近 " + pushes.length + " 条 · 卡片样式和插件生成的卡片图一致") : "推送到 QQ 的帖子，按 FANBOX 网页的卡片样式展示");
-    var sig = recordView + "|" + (data.plugin.send_adult_cover ? 1 : 0) + "|" + pushes.map(function (p) { return p.id; }).join(",") + "|" + Object.keys(groupNames).length;
+    var sig = recordView + "|" + (data.plugin.send_adult_cover ? 1 : 0) + "|" + pushes.map(function (p) { return p.id + ":" + (p.cover_url || "") + ":" + (p.icon_url || ""); }).join(",") + "|" + Object.keys(groupNames).length;
     if (box._sig === sig) return;
     var first = box._sig === undefined; box._sig = sig; box.textContent = "";
     if (!pushes.length) {
